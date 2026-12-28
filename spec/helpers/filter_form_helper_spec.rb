@@ -121,6 +121,94 @@ RSpec.describe ActiveAdmin::FormHelper, type: :helper do
         end
       end
     end
+
+    context "with namespace-level string_input_filters" do
+      let(:body) do
+        admin = ActiveAdmin.application.namespace(:admin)
+        admin.string_input_filters = [:eq, :cont]
+        allow(helper).to receive(:active_admin_config)
+          .and_return(double(string_input_filters: nil, namespace: admin))
+        filter :title
+      ensure
+        admin.string_input_filters = nil
+      end
+
+      it "uses the namespace operators (subset and order) instead of the global default" do
+        expect(body).to have_css("option[value=title_eq]", text: "Equals")
+        expect(body).to have_css("option[value=title_cont]", text: "Contains")
+        expect(body).to have_no_css("option[value=title_start]")
+        expect(body).to have_no_css("option[value=title_end]")
+        expect(helper).to have_received(:active_admin_config).at_least(:once)
+      end
+    end
+
+    context "with resource-level string_input_filters" do
+      let(:body) do
+        allow(helper).to receive(:active_admin_config)
+          .and_return(double(string_input_filters: [:eq, :cont], namespace: nil))
+        filter :title
+      end
+
+      it "uses the resource operators (subset and order) instead of the global default" do
+        expect(body).to have_css("option[value=title_eq]", text: "Equals")
+        expect(body).to have_css("option[value=title_cont]", text: "Contains")
+        expect(body).to have_no_css("option[value=title_start]")
+        expect(body).to have_no_css("option[value=title_end]")
+        expect(helper).to have_received(:active_admin_config).at_least(:once)
+      end
+    end
+
+    context "when active_admin_config is nil" do
+      let(:body) do
+        allow(helper).to receive(:active_admin_config).and_return(nil)
+        filter :title
+      end
+
+      it "falls back to the global default" do
+        expect(body).to have_css("option[value=title_cont]", text: "Contains")
+        expect(body).to have_css("option[value=title_eq]", text: "Equals")
+        expect(body).to have_css("option[value=title_start]", text: "Starts with")
+        expect(body).to have_css("option[value=title_end]", text: "Ends with")
+        expect(helper).to have_received(:active_admin_config).at_least(:once)
+      end
+    end
+
+    context "when active_admin_config is a Page (no string_input_filters accessor)" do
+      let(:body) do
+        admin = ActiveAdmin.application.namespace(:admin)
+        page_config = ActiveAdmin::Page.new(admin, "Report", {})
+        allow(helper).to receive(:active_admin_config).and_return(page_config)
+        filter :title
+      end
+
+      it "falls back to the global default" do
+        expect(body).to have_css("option[value=title_cont]", text: "Contains")
+        expect(body).to have_css("option[value=title_eq]", text: "Equals")
+        expect(body).to have_css("option[value=title_start]", text: "Starts with")
+        expect(body).to have_css("option[value=title_end]", text: "Ends with")
+        expect(helper).to have_received(:active_admin_config).at_least(:once)
+      end
+    end
+
+    context "with both resource-level and namespace-level string_input_filters" do
+      let(:body) do
+        admin = ActiveAdmin.application.namespace(:admin)
+        admin.string_input_filters = [:cont, :start, :end]
+        allow(helper).to receive(:active_admin_config)
+          .and_return(double(string_input_filters: [:eq, :cont], namespace: admin))
+        filter :title
+      ensure
+        admin.string_input_filters = nil
+      end
+
+      it "lets the resource setting take priority over the namespace setting" do
+        expect(body).to have_css("option[value=title_eq]", text: "Equals")
+        expect(body).to have_css("option[value=title_cont]", text: "Contains")
+        expect(body).to have_no_css("option[value=title_start]")
+        expect(body).to have_no_css("option[value=title_end]")
+        expect(helper).to have_received(:active_admin_config).at_least(:once)
+      end
+    end
   end
 
   describe "string attribute ended with ransack predicate" do
@@ -148,12 +236,10 @@ RSpec.describe ActiveAdmin::FormHelper, type: :helper do
 
   describe "string attribute, as a select" do
     let(:body) { filter :title, as: :select }
-    let(:builder) { ActiveAdmin::Inputs::Filters::SelectInput }
 
     context "when loading collection from DB" do
       it "should use pluck for efficiency" do
-        expect_any_instance_of(builder).to receive(:pluck_column) { [] }
-        body
+        expect { body }.to perform_database_query('SELECT DISTINCT "posts"."title" FROM "posts"')
       end
 
       it "should remove original ordering to prevent PostgreSQL error" do
@@ -166,18 +252,92 @@ RSpec.describe ActiveAdmin::FormHelper, type: :helper do
       end
 
       context "and a statement timeout error occurs" do
-        let(:body) { filter :title, as: :select, collection: ["foo"] }
-        let(:input_super_class) { Formtastic::Inputs::Base::Collections }
+        let(:body) do
+          exception = db_timeout_exception
+          filter :title, as: :select, collection: proc { raise exception }
+        end
+
         let(:db_timeout_exception) { ActiveRecord::QueryCanceled.new("ERROR: canceling statement due to statement timeout") }
         let(:expected_exception_message) { "ERROR: canceling statement due to statement timeout while querying the values for the ActiveAdmin :title filter" }
-
-        before do
-          expect_any_instance_of(input_super_class).to receive(:collection).and_raise(db_timeout_exception)
-        end
 
         it "should raise a database timeout error with a message indicating which filter was the cause" do
           expect { body }.to raise_error(ActiveRecord::QueryCanceled, expected_exception_message)
         end
+      end
+    end
+  end
+
+  describe "enum attribute, as check boxes" do
+    let(:resource_klass) do
+      stub_const(
+        "EnumPost",
+        Class.new(Post) do
+          enum :position, { draft: 0, published: 1, archived: 2 }
+        end
+      )
+    end
+
+    let(:selected_values) { ["1"] }
+    let(:scope) { resource_klass.ransack(position_in: selected_values) }
+    let(:body) { filter :position, as: :check_boxes, collection: proc { EnumPost.positions } }
+
+    it "preserves the selected checkbox from submitted string parameters" do
+      expect(body).to have_checked_field("q[position_in][]", with: "1")
+      expect(body).to have_unchecked_field("q[position_in][]", with: "0")
+      expect(body).to have_unchecked_field("q[position_in][]", with: "2")
+    end
+
+    it "omits the hidden field for the checkbox collection" do
+      expect(body).to have_no_css('input[type="hidden"][name="q[position_in][]"]', visible: :all)
+    end
+
+    it "reads the selected values only once when rendering the checkbox collection" do
+      expect(scope).to receive(:position_in).once.and_call_original
+
+      expect(body).to have_checked_field("q[position_in][]", with: "1")
+    end
+
+    it "preserves the filtered results when the rendered form is submitted again" do
+      resource_klass.create!(position: :draft)
+      published_post = resource_klass.create!(position: :published)
+      resource_klass.create!(position: :archived)
+      expect(scope.result).to contain_exactly(published_post)
+
+      values = body.all('input[type="checkbox"][checked]').map { |checkbox| checkbox[:value] }
+      resubmitted_scope = resource_klass.ransack(position_in: values)
+
+      expect(resubmitted_scope.result).to contain_exactly(published_post)
+    end
+
+    context "with string-valued collection options" do
+      let(:body) { filter :position, as: :check_boxes, collection: proc { EnumPost.positions.transform_values(&:to_s) } }
+
+      it "preserves the selected checkbox" do
+        expect(body).to have_checked_field("q[position_in][]", with: "1")
+        expect(body).to have_unchecked_field("q[position_in][]", with: "0")
+        expect(body).to have_unchecked_field("q[position_in][]", with: "2")
+      end
+    end
+
+    context "with multiple selected values" do
+      let(:selected_values) { ["0", "2"] }
+
+      it "preserves every selected checkbox, including zero" do
+        expect(body).to have_checked_field("q[position_in][]", with: "0")
+        expect(body).to have_unchecked_field("q[position_in][]", with: "1")
+        expect(body).to have_checked_field("q[position_in][]", with: "2")
+      end
+    end
+
+    context "without selected values" do
+      let(:selected_values) { [] }
+
+      it "leaves every checkbox unchecked" do
+        expect(scope).to receive(:position_in).once.and_call_original
+
+        expect(body).to have_unchecked_field("q[position_in][]", with: "0")
+        expect(body).to have_unchecked_field("q[position_in][]", with: "1")
+        expect(body).to have_unchecked_field("q[position_in][]", with: "2")
       end
     end
   end
@@ -292,6 +452,20 @@ RSpec.describe ActiveAdmin::FormHelper, type: :helper do
         expect(body).to have_no_css("option[value=id_lt]")
       end
     end
+
+    context "with string_input_filters set" do
+      let(:body) do
+        admin = ActiveAdmin.application.namespace(:admin)
+        admin.string_input_filters = [:eq, :cont]
+        filter :id
+      ensure
+        admin.string_input_filters = nil
+      end
+
+      it "keeps the numeric operators unaffected" do
+        expect(body).to have_select(options: ["Equals", "Greater than", "Less than"])
+      end
+    end
   end
 
   describe "boolean attribute" do
@@ -309,6 +483,12 @@ RSpec.describe ActiveAdmin::FormHelper, type: :helper do
       it "should create an option for true and false" do
         expect(body).to have_css("option[value=true]", text: "Yes")
         expect(body).to have_css("option[value=false]", text: "No")
+      end
+
+      it "offers only Yes and No when the blank option is disabled" do
+        body = filter :starred, include_blank: false
+
+        expect(body).to have_select("q[starred_eq]", options: %w[Yes No])
       end
 
       it "should translate the label for boolean field" do
@@ -414,6 +594,15 @@ RSpec.describe ActiveAdmin::FormHelper, type: :helper do
         expect(body).to have_field("q[author_id_in][]", type: :checkbox, with: @jane.id)
         expect(body).to have_field("q[author_id_in][]", type: :checkbox, with: @jane.id)
       end
+
+      context "with a selected association" do
+        let(:scope) { Post.ransack(author_id_in: [@jane.id.to_s]) }
+
+        it "preserves the selected checkbox" do
+          expect(body).to have_checked_field("q[author_id_in][]", with: @jane.id.to_s)
+          expect(body).to have_unchecked_field("q[author_id_in][]", with: @john.id.to_s)
+        end
+      end
     end
 
     context "when polymorphic relationship" do
@@ -474,17 +663,23 @@ RSpec.describe ActiveAdmin::FormHelper, type: :helper do
   describe "conditional display" do
     [:if, :unless].each do |verb|
       should = verb == :if ? "should" : "shouldn't"
-      if_true = verb == :if ? :to : :to_not
-      if_false = verb == :if ? :to_not : :to
       context "with #{verb.inspect} proc" do
         it "#{should} be displayed if true" do
           body = filter :body, verb => proc { true }
-          expect(body).send if_true, have_field("q[body_cont]")
+          if verb == :if
+            expect(body).to have_field("q[body_cont]")
+          else
+            expect(body).to have_no_field("q[body_cont]")
+          end
         end
 
         it "#{should} be displayed if false" do
           body = filter :body, verb => proc { false }
-          expect(body).send if_false, have_field("q[body_cont]")
+          if verb == :if
+            expect(body).to have_no_field("q[body_cont]")
+          else
+            expect(body).to have_field("q[body_cont]")
+          end
         end
 
         it "should still be hidden on the second render" do
@@ -577,6 +772,40 @@ RSpec.describe ActiveAdmin::FormHelper, type: :helper do
         body = filter :author, multiple: true, include_blank: true
         expect(body).to have_css("option", text: "Any")
       end
+    end
+  end
+
+  describe "filters with a non-Ransack search object" do
+    let(:scope) do
+      search_class = stub_const(
+        "NonActiveRecordFilterSearch",
+        Data.define(:status_eq, :status_in)
+      )
+      search_class.new(status_eq: "inactive", status_in: ["inactive"])
+    end
+
+    it "renders checkboxes and preserves the selected values" do
+      body = filter :status, as: :check_boxes, collection: %w[active inactive]
+
+      expect(body).to have_checked_field("q[status_in][]", with: "inactive")
+    end
+
+    it "renders a select without an explicit predicate" do
+      body = filter :status, as: :select, collection: %w[active inactive]
+
+      expect(body).to have_select("q[status_eq]", selected: "inactive")
+    end
+
+    it "renders a multi-select without an explicit predicate" do
+      body = filter :status, as: :select, multiple: true, collection: %w[active inactive]
+
+      expect(body).to have_select("q[status_in][]", multiple: true, selected: ["inactive"])
+    end
+
+    it "renders a select with an explicit predicate" do
+      body = filter :status_eq, as: :select, collection: %w[active inactive]
+
+      expect(body).to have_select("q[status_eq]", selected: "inactive")
     end
   end
 end

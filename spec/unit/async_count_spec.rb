@@ -25,10 +25,9 @@ RSpec.describe ActiveAdmin::AsyncCount do
       described_class.new(collection)
     end
 
-    it "raises an error when ActiveRecord async_count is unavailable", unless: Post.respond_to?(:async_count) do
-      expect do
-        described_class.new(collection)
-      end.to raise_error(ActiveAdmin::AsyncCount::NotSupportedError, %r{does not support :async_count})
+    it "raises an error for a collection without async_count" do
+      expect { described_class.new([]) }
+        .to raise_error(ActiveAdmin::AsyncCount::NotSupportedError, "[] does not support :async_count")
     end
   end
 
@@ -43,16 +42,6 @@ RSpec.describe ActiveAdmin::AsyncCount do
     it "returns the Hash of counts for a grouped query" do
       async_count = described_class.new(Post.group(:author_id))
       expect(async_count.count).to eq(100 => 1, 200 => 1)
-    end
-
-    # See https://github.com/rails/rails/issues/50776
-    it "works around a Rails 7.1.3 bug with wrapped promises" do
-      promise = instance_double(ActiveRecord::Promise, value: Post.count)
-      promise_wrapper = instance_double(ActiveRecord::Promise, value: promise)
-      collection = class_double(Post, async_count: promise_wrapper)
-      expect(collection).to receive(:except).and_return(collection)
-
-      expect(described_class.new(collection).count).to eq(Post.count)
     end
   end
 

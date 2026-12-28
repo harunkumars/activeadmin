@@ -1,12 +1,12 @@
 # frozen_string_literal: true
-SimpleCov.start do
-  add_filter %r{^/spec/}
-  add_filter "tmp/development_apps/"
-  add_filter "tmp/test_apps/"
-  add_filter "tasks/test_application.rb"
-end
 
-if ENV["COVERAGE"] == "true"
-  require "simplecov-cobertura"
-  SimpleCov.formatter = SimpleCov::Formatter::CoberturaFormatter
+require "simplecov-cobertura"
+
+SimpleCov.configure do
+  enable_coverage :branch
+  skip "tmp/development_apps/"
+  skip "tmp/test_apps/"
+  skip "tasks/test_application.rb"
+  formatter SimpleCov::Formatter::CoberturaFormatter
+  finalize_merge false if SimpleCov::ParallelAdapters.current
 end

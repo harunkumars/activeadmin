@@ -1,6 +1,3 @@
----
-redirect_from: /docs/6-show-pages.html
----
 # Customize the Show Page
 
 The show block is rendered within the context of the view and uses
@@ -70,6 +67,7 @@ ActiveAdmin.register Book do
   end
 
   sidebar :details, only: :show do
+    h3 "Details"
     attributes_table_for book do
       row :title
       row :author
@@ -84,7 +82,7 @@ If you want to keep the default show contents, but add something else around it:
 
 ```ruby
 show do
-  default_main_content
+  render "show_default"
   h3 "Other Details"
   # ...
 end

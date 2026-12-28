@@ -9,8 +9,12 @@ module ActiveAdmin
           "#{object_name}[#{searchable_method_name}_in][]"
         end
 
+        def checked?(value)
+          selected_values.include?(value.to_s)
+        end
+
         def selected_values
-          @object.public_send(:"#{searchable_method_name}_in") || []
+          @selected_values ||= (@object.public_send(:"#{searchable_method_name}_in") || []).map(&:to_s)
         end
 
         def searchable_method_name
@@ -34,11 +38,6 @@ module ActiveAdmin
         # Don't render hidden fields
         def hidden_field_for_all
           ""
-        end
-
-        # Don't render hidden fields
-        def hidden_fields?
-          false
         end
       end
     end

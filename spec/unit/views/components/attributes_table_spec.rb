@@ -120,6 +120,19 @@ RSpec.describe ActiveAdmin::Views::AttributesTable do
         to eq '<tr data-row="created_at">'
     end
 
+    it "renders content without a data-row attribute when the heading is blank" do
+      table = render_arbre_component(assigns) do
+        attributes_table_for(post) do
+          row("") { post.title }
+        end
+      end
+
+      row = Capybara.string(table.to_s).find("tr")
+      expect(row["data-row"]).to be_nil
+      expect(row.find("th").text).to be_empty
+      expect(row).to have_css("td", exact_text: "Hello World")
+    end
+
     it "should allow html options for the row itself" do
       table = render_arbre_component(assigns) do
         attributes_table_for(post) do
@@ -261,6 +274,27 @@ RSpec.describe ActiveAdmin::Views::AttributesTable do
         expect(table.find_by_tag("th")[0].content).to eq "Foo"
         expect(table.find_by_tag("td")[0].content).to eq "1"
         expect(table.find_by_tag("td")[1].content).to eq "2"
+      end
+    end
+
+    context "when using custom string labels with acronyms" do
+      let(:table) do
+        render_arbre_component(assigns) do
+          attributes_table_for post do
+            row("Registration ID") { post.id }
+            row("LMnO") { post.title }
+          end
+        end
+      end
+
+      it "should preserve acronym capitalization in custom string labels" do
+        rows = table.find_by_tag("tr")
+
+        expect(rows[0].find_by_tag("th").first.content).to eq "Registration ID"
+        expect(rows[1].find_by_tag("th").first.content).to eq "LMnO"
+
+        expect(rows[0].find_by_tag("th").first.content).not_to eq "Registration Id"
+        expect(rows[1].find_by_tag("th").first.content).not_to eq "L Mn O"
       end
     end
   end

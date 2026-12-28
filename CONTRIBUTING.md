@@ -21,14 +21,14 @@ a branch with a descriptive name.
 
 ### Get the test suite running
 
-Make sure you're using a recent Ruby and Node version. You'll also need Chrome installed in order to run Cucumber scenarios.
+Make sure you're using a recent Ruby and Node version. You'll also need Chrome installed to run browser system specs.
 
 Now install the development dependencies:
 
 ```sh
 gem install foreman
 bundle install
-yarn install
+npm install
 ```
 
 Now you should be able to run the entire suite using:
@@ -37,14 +37,25 @@ Now you should be able to run the entire suite using:
 bin/rake
 ```
 
-The task will generate a sample Rails application in `tmp/test_apps` to run the
-test suite against.
+The task runs RSpec in parallel with `turbo_tests2`. It creates a Rails app in
+`tmp/test_apps` and rebuilds it when the templates, fixtures, generators, setup
+code, or Gemfile lockfile change.
+Keep test app changes in the template or fixtures so they survive a rebuild.
+
+Use request specs to check responses and rendered content. Use system specs to
+check user flows through links and forms. Tag a system example `js: true` when
+it needs JavaScript, such as a confirmation dialog, a dropdown menu, or a link
+that sends POST or DELETE through `data-method`. These examples run in Chrome;
+other system examples use Rack::Test.
+
+Set `COVERAGE=` when running the specs to write Ruby line and branch
+coverage to `coverage/coverage.xml`.
 
 If you want to test against a Rails version different from the latest, make sure
 you use the correct Gemfile, for example:
 
 ```sh
-export BUNDLE_GEMFILE=gemfiles/rails_61/Gemfile
+export BUNDLE_GEMFILE=gemfiles/rails_72/Gemfile
 ```
 
 ### Implement your fix or feature
@@ -53,14 +64,14 @@ At this point, you're ready to make your changes. Feel free to ask for help.
 
 ### View your changes in a Rails application
 
-Make sure to take a look at your changes in a browser. To boot up a test Rails app:
+Start the local development app to check your changes in a browser.
 
 ```sh
 bin/rake local server
 ```
 
-This will automatically create a Rails app if none already exists, and store it
-in the `tmp/development_apps` folder.
+This creates a Rails app in `tmp/development_apps` if needed. Later runs reuse it
+so you can edit the app while testing in the browser.
 
 You should now be able to open <http://localhost:3000/admin> in your browser and log in using `admin@example.com` and `password`.
 
@@ -77,12 +88,33 @@ Or to migrate the database for a new migration:
 bin/rake local db:migrate
 ```
 
+### Documentation
+
+Run `npm run docs:dev` and open `/docs/` to preview v4 beta documentation in VitePress.
+The version selector opens the matching page under `/docs/v3/`.
+
+Edit the current documentation in `docs/` and the archived v3 documentation
+in `docs/v3/`. The site includes `UPGRADING.md` directly as its v4 upgrade guide.
+
+Run `npm run docs:test` to build the site and check version links and legacy
+redirects. The deployment artifact is `docs/.vitepress/dist`: it contains the
+site in `docs/` and generated HTML redirects for the former root URLs. These
+redirects target the matching pages under `/docs/v3/` and are generated from
+the v3 archive, including all five files in `docs/v3/3-index-pages/`. These
+redirects do not depend on the layout of the current v4 pages.
+Publish this entire directory so links such as `/3-index-pages.html` and
+`/3-index-pages/index-as-grid.html` keep working.
+
 ### Create a Pull Request
 
 At this point, if your changes look good and tests are passing, you are ready to create a pull request.
 
 Github Actions will run our test suite against all supported Rails versions. It's possible that your changes pass tests in one Rails version but fail in another. In that case, you'll have to setup your development
 environment with the Gemfile for the problematic Rails version, and investigate what's going on.
+
+## Commit messages
+
+Try your best to follow these [seven rules for a great commit message](https://cbea.ms/git-commit/#seven-rules).
 
 ## Merging a PR (maintainers only)
 

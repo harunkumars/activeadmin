@@ -10,7 +10,10 @@ hero:
   actions:
     - theme: brand
       text: Getting Started
-      link: /0-installation
+      link: /docs/0-installation
+    - theme: alt
+      text: Upgrading from v3
+      link: /docs/upgrading
     - theme: alt
       text: View on GitHub
       link: https://github.com/activeadmin/activeadmin
@@ -25,12 +28,12 @@ features:
   - icon: 🎬
     title: Action Items
     details: Add buttons or links as action items in the page header for a resource.
-    link: /8-custom-actions
+    link: /docs/8-custom-actions
     linkText: Learn about action items
   - icon: 🔍
     title: Filters
     details: Allow users to filter resources by searching strings, text fields, dates, and numeric values.
-    link: /3-index-pages
+    link: /docs/3-index-pages
     linkText: Learn about filters
   - icon: 🗂️
     title: Scopes
@@ -41,7 +44,7 @@ features:
   - icon: 📋
     title: Sidebar Sections
     details: Add your own sections to the sidebar using a simple DSL.
-    link: /7-sidebars
+    link: /docs/7-sidebars
     linkText: Learn about sidebar sections
   - icon: 💾
     title: Downloads

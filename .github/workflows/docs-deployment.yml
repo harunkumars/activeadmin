@@ -1,6 +1,9 @@
 name: Docs Deployment
 
 on:
+  push:
+    branches:
+      - master
   release:
     types:
       - published
@@ -22,26 +25,30 @@ jobs:
   build_docs:
     name: Build docs
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
-          cache: yarn
-      - uses: actions/configure-pages@v5
-      - run: yarn install
-      - run: yarn docs:build
-      - uses: actions/upload-pages-artifact@v3
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/configure-pages@v6
+      - run: npm ci
+      - run: npm run docs:test
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: docs/.vitepress/dist
 
   deploy_docs:
     name: Deploy docs site
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     needs: build_docs
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment

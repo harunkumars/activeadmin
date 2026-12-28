@@ -75,6 +75,27 @@ module ActiveAdmin
         end_of_association_chain
       end
 
+      # `super` is `resource_collection_name`, which honours `defaults collection_name:`. An
+      # `as:` alias makes it the alias's plural, which usually names no association on the
+      # parent, so the model's plural is derived instead. The chain parent is asked rather
+      # than the registration, because only it knows which of the two it actually has.
+      def method_for_association_chain
+        return super unless active_admin_config&.belongs_to?
+        return super if chain_parent_association?(resource_collection_name)
+
+        active_admin_config.resource_class.model_name.element.pluralize.to_sym
+      end
+
+      # Ask the actual chain parent (`scope_to` can make it something other than the
+      # `belongs_to` target) and require the association to target the resource's model,
+      # because an alias's plural can coincide with an unrelated association's name.
+      def chain_parent_association?(name)
+        reflection = association_chain.last.class.try(:reflect_on_association, name)
+        reflection.present? && reflection.klass <= active_admin_config.resource_class
+      rescue NameError
+        false
+      end
+
       # Retrieve, memoize and authorize a resource based on params[:id]. The
       # actual work of finding the resource is done in #find_resource.
       #

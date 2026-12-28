@@ -9,14 +9,25 @@ module ActiveAdmin
     #
     module Streaming
 
-      def index
-        super do |format|
+      def index(options = {})
+        super(options) do |format|
           format.csv { stream_csv }
           yield(format) if block_given?
         end
       end
 
       protected
+
+      # InheritedResources aliases index! to its own index, so it skips
+      # Streaming#index. Register CSV after the caller's formats so an
+      # explicit CSV response takes precedence. Only index declares CSV.
+      # Custom actions skip the download_links check.
+      def index!(options = {})
+        super(options) do |format|
+          yield(format) if block_given?
+          format.csv { stream_csv } if action_name == "index"
+        end
+      end
 
       def stream_resource(&block)
         headers["X-Accel-Buffering"] = "no"
@@ -31,7 +42,7 @@ module ActiveAdmin
       end
 
       def csv_filename
-        "#{resource_collection_name.to_s.tr('_', '-')}-#{Time.zone.now.to_date.to_s}.csv"
+        "#{resource_collection_name.to_s.tr('_', '-')}-#{Time.zone.now.to_date}.csv"
       end
 
       def stream_csv

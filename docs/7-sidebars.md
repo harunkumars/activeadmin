@@ -1,6 +1,3 @@
----
-redirect_from: /docs/7-sidebars.html
----
 # Sidebar Sections
 
 Sidebars allow you to put whatever content you want on the side the page.
@@ -18,6 +15,7 @@ You can also use [Arbre](https://github.com/activeadmin/arbre) to define HTML co
 
 ```ruby
 sidebar :help do
+  h3 "Help"
   ul do
     li "Second List First Item"
     li "Second List Second Item"
@@ -39,6 +37,14 @@ pass it a proc which will be rendered within the view context.
 ```ruby
 sidebar :help, if: proc{ current_admin_user.super_admin? } do
   span "Only for super admins!"
+end
+```
+
+Use the `:unless` option to hide a sidebar section when a condition is true:
+
+```ruby
+sidebar :help, unless: proc{ current_admin_user.super_admin? } do
+  span "Hidden from super admins"
 end
 ```
 

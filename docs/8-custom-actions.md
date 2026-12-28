@@ -1,7 +1,3 @@
----
-redirect_from: /docs/8-custom-actions.html
----
-
 # Custom Controller Actions
 
 Active Admin allows you to override and modify the underlying controller which
@@ -143,6 +139,16 @@ action_item :super_action,
             only: :show,
             if: proc{ current_admin_user.super_admin? } do
   "Only display this to super admins on the show screen"
+end
+```
+
+Use the `:unless` option to hide them when a condition is true:
+
+```ruby
+action_item :publish,
+            only: :show,
+            unless: proc{ resource.published? } do
+  link_to 'Publish', publish_admin_post_path(resource), method: :put
 end
 ```
 

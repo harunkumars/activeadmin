@@ -17,7 +17,8 @@ module ActiveAdmin
       @config ||= Resource.new(namespace, Category, options)
     end
 
-    it { respond_to :resource_class }
+    it { expect(config).to respond_to :resource_class }
+    it { expect(config).to respond_to :comments? }
 
     describe "#resource_table_name" do
       it "should return the resource's table name" do
@@ -34,6 +35,12 @@ module ActiveAdmin
     describe "#resource_column_names" do
       it "should return the resource's column names" do
         expect(config.resource_column_names).to eq Category.column_names
+      end
+    end
+
+    describe "#resource_quoted_column_name" do
+      it "should return quote argument" do
+        expect(config.resource_quoted_column_name('first_name')).to eq '"first_name"'
       end
     end
 
@@ -54,6 +61,24 @@ module ActiveAdmin
 
         it "returns the decorator class" do
           expect(resource.decorator_class).to eq PostDecorator
+        end
+      end
+    end
+
+    describe "#string_input_filters" do
+      it "returns nil by default" do
+        expect(config.string_input_filters).to eq nil
+      end
+
+      context "when set via the DSL" do
+        around do |example|
+          with_resources_during(example) { resource }
+        end
+
+        let(:resource) { namespace.register(Post) { string_input_filters [:eq, :cont] } }
+
+        it "returns the configured filters" do
+          expect(resource.string_input_filters).to eq [:eq, :cont]
         end
       end
     end
@@ -158,20 +183,19 @@ module ActiveAdmin
     end
 
     describe "sort order" do
-      class MockResource
-      end
+      let(:mock_resource) { stub_const("ActiveAdmin::MockResource", Class.new) }
 
       context "when resource class responds to primary_key" do
         it "should sort by primary key desc by default" do
-          expect(MockResource).to receive(:primary_key).and_return("pk")
-          config = Resource.new(namespace, MockResource)
+          expect(mock_resource).to receive(:primary_key).and_return("pk")
+          config = Resource.new(namespace, mock_resource)
           expect(config.sort_order).to eq "pk_desc"
         end
       end
 
       context "when resource class does not respond to primary_key" do
         it "should default to id" do
-          config = Resource.new(namespace, MockResource)
+          config = Resource.new(namespace, mock_resource)
           expect(config.sort_order).to eq "id_desc"
         end
       end
